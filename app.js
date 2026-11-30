@@ -34,8 +34,10 @@ const WEEKLY_GAMES = [
   { id: 'adivina', from: '2026-10-23', max: 5, title: '¿Quién ganó ese partido?', blurb: 'Te muestro los equipos de un partido viejo sin el resultado. Adiviná cómo terminó. 5 partidos al azar.' },
   { id: 'fito', from: '2026-11-13', max: 10, quiz: true, title: '¿Cuánto conocés a Fito?', blurb: '10 preguntas con 4 opciones sobre Fito. ¿Quién lo conoce mejor del grupo?' },
   { id: 'estuvo', from: '2026-11-20', max: 10, quiz: true, title: '¿Quién estuvo con…?', blurb: '10 preguntas: ¿quién estuvo con quién? Pocas certezas y mucha memoria.', verdicts: ['No te enterás de nada.', 'Te falta chusmear más.', 'Más o menos al día.', 'Buen chusma: sabés bastante.', 'Casi la enciclopedia del grupo.', '¡Pleno! Sos el archivo histórico. 🏆'] },
+  { id: 'suspendido', from: '2026-11-27', suspended: true, message: 'Las jermus no autorizaron ni el fulbito ni el juego de la semana. Suspendido' }, // semana sin partido ni juego
 ];
-const gameForWeek = wk => [...WEEKLY_GAMES].reverse().find(g => g.from <= wk) || null;
+// una semana suspendida rige solo esa semana; si después no hay juego nuevo, sigue el último juego de verdad
+const gameForWeek = wk => [...WEEKLY_GAMES].reverse().find(g => g.from <= wk && (!g.suspended || g.from === wk)) || null;
 
 if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) {
   app.innerHTML = `<div class="center-screen"><div class="card setup">
@@ -365,11 +367,19 @@ function prevWeekCard() {
 function gameNews() { // aviso arriba de la Tabla: quién ganó el juego de la semana pasada y cuál es el de esta
   const r = prevResult(), g = currentGame(); if (!r) return '';
   const w = r.winners.map(x => esc(x.p.name)).join(' y ');
+  if (g.suspended) return `<div class="gamenews"><div class="small">🏆 ${r.winners.length > 1 ? 'Empataron' : 'Ganó'} el juego de la semana pasada (${esc(r.game.title)}): <b>${w}</b> con ${r.winners[0].best} de ${r.game.max}.
+    Esta semana: <b>suspendido</b>.</div></div>`;
   return `<div class="gamenews"><div class="small">🏆 ${r.winners.length > 1 ? 'Empataron' : 'Ganó'} el juego de la semana pasada (${esc(r.game.title)}): <b>${w}</b> con ${r.winners[0].best} de ${r.game.max}.
     Esta semana: <b>${esc(g.title)}</b>.</div><button class="btn sm" data-act="tab" data-tab="juegos">Jugar</button></div>`;
 }
 function viewJuegos() {
   const g = currentGame();
+  if (g.suspended) {
+    return `<div class="section-title"><h2>Juegos</h2></div>
+      <div class="card suspended"><div class="eyebrow">Juego de la semana · ${weekLabel(S.week)}</div>
+        <div class="susp-ico">⛔</div><p class="susp-msg">${esc(g.message)}</p></div>
+      ${prevWeekCard()}`;
+  }
   if (S.game === g.id && S.playId) {
     return `<div class="section-title"><button class="btn sm ghost" data-act="game" data-g="">← Juegos</button></div><div id="game-root"></div>`;
   }
@@ -672,6 +682,10 @@ const cdText = ms => {
   return d ? `faltan ${d} día${d > 1 ? 's' : ''} y ${h} h` : h ? `faltan ${h} h ${m} min` : `faltan ${m} min`;
 };
 function gameBanner() {
+  const g0 = currentGame();
+  if (g0.suspended && S.week && nextThursday() >= S.week && nextThursday() < addDays(S.week, 7)) {
+    return `<div class="gamebanner off"><div><b>⛔ Suspendido</b><div class="small" style="margin-top:4px">${esc(g0.message)}</div></div></div>`;
+  }
   const nxt = nextThursday(), start = new Date(`${nxt}T19:00:00-03:00`), end = new Date(`${nxt}T20:00:00-03:00`), now = new Date();
   const m = S.matches.find(x => x.played_on === nxt), playing = now >= start && now < end;
   const n = m ? S.mp.filter(x => x.match_id === m.id).length : 0;

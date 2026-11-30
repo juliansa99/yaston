@@ -485,3 +485,9 @@ nav.tabs button { font-size: .7rem; }
 .fq-tally .bad, .fq-fb .bad { color: var(--loss); }
 .fq-fb { min-height: 1.4em; margin-top: 12px; font-weight: 700; font-size: 1.05rem; text-align: center; }
 .fq-next { margin-top: 12px; display: flex; justify-content: center; }
+
+/* ---------- semana suspendida ---------- */
+.card.suspended { text-align: center; border-color: rgba(255,107,107,.5); background: rgba(255,107,107,.1); padding: 22px 16px; }
+.susp-ico { font-size: 3rem; margin: 6px 0; }
+.susp-msg { font-size: 1.25rem; font-weight: 800; line-height: 1.3; margin: 0; text-wrap: balance; }
+.gamebanner.off { background: rgba(255,107,107,.15); border-color: rgba(255,107,107,.5); }

@@ -34,7 +34,7 @@ const WEEKLY_GAMES = [
   { id: 'adivina', from: '2026-10-23', max: 5, title: '¿Quién ganó ese partido?', blurb: 'Te muestro los equipos de un partido viejo sin el resultado. Adiviná cómo terminó. 5 partidos al azar.' },
   { id: 'fito', from: '2026-11-13', max: 10, quiz: true, title: '¿Cuánto conocés a Fito?', blurb: '10 preguntas con 4 opciones sobre Fito. ¿Quién lo conoce mejor del grupo?' },
   { id: 'estuvo', from: '2026-11-20', max: 10, quiz: true, title: '¿Quién estuvo con…?', blurb: '10 preguntas: ¿quién estuvo con quién? Pocas certezas y mucha memoria.', verdicts: ['No te enterás de nada.', 'Te falta chusmear más.', 'Más o menos al día.', 'Buen chusma: sabés bastante.', 'Casi la enciclopedia del grupo.', '¡Pleno! Sos el archivo histórico. 🏆'] },
-  { id: 'suspendido', from: '2026-11-27', suspended: true, message: 'Las jermus no autorizaron ni el fulbito ni el juego de la semana. Suspendido' }, // semana sin partido ni juego
+  { id: 'suspendido', from: '2026-11-27', suspended: true, message: 'Las jermus de La Boston no autorizaron ni el fulbito ni el juego de la semana. Suspendido' }, // semana sin partido ni juego
 ];
 // una semana suspendida rige solo esa semana; si después no hay juego nuevo, sigue el último juego de verdad
 const gameForWeek = wk => [...WEEKLY_GAMES].reverse().find(g => g.from <= wk && (!g.suspended || g.from === wk)) || null;

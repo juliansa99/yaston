@@ -274,8 +274,8 @@ async function guess(){
     if(r.guesses && r.guesses.length) addBubbles(r.guesses);
     if(r.status === "solved"){ finish(true, r); }
     else if(r.status === "failed"){ finish(false, r); }
-  }catch(e){ toast(e.message); }
-  finally{ g.busy = false; if(g.dirty && !g.done && game === g) setTimeout(() => { if(g.dirty && !g.busy && !g.done) guess(); }, 150); }
+  }catch(e){ const dbg = $("#dbg"); if(dbg) dbg.textContent = "Diagnóstico: " + e.message; g.dirty = true; }
+  finally{ g.busy = false; if(g.dirty && !g.done && game === g) setTimeout(() => { if(g.dirty && !g.busy && !g.done) guess(); }, 700); }
 }
 
 function addBubbles(list){

@@ -238,8 +238,9 @@ function setupCanvas(){
   cv.onpointerdown = (e) => { if(g.done) return; drawing = true; cv.setPointerCapture(e.pointerId); last = pos(e); g.strokes++; dot(last); e.preventDefault(); };
   cv.onpointermove = (e) => { if(!drawing) return; const p = pos(e);
     ctx.strokeStyle = g.erase ? "#fff" : g.color; ctx.lineWidth = g.size * (g.erase?3:1) * cv.width/800*2;
-    ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; g.dirty = true; };
-  cv.onpointerup = cv.onpointercancel = () => { drawing = false; };
+    ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; g.dirty = true;
+    if(!g.busy && Date.now()-g.lastSent > 900) guess(); };
+  cv.onpointerup = cv.onpointercancel = () => { drawing = false; if(g.dirty && !g.busy) setTimeout(() => { if(g.dirty && !g.busy && !g.done) guess(); }, 250); };
   function dot(p){ ctx.fillStyle = g.erase ? "#fff" : g.color; ctx.beginPath(); ctx.arc(p[0],p[1],g.size*(g.erase?3:1),0,7); ctx.fill(); g.dirty = true; }
   document.querySelectorAll(".sw").forEach(b => b.onclick = () => {
     g.color = b.dataset.c; g.erase = false; document.querySelectorAll(".sw").forEach(x=>x.classList.toggle("on",x===b)); $("#eraser").style.opacity=1; });
@@ -256,24 +257,25 @@ function tick(){
     if(g.done) return clearInterval(g.timer);
     g.left--; const t = $("#timer"); if(t){ t.textContent = Math.max(0,g.left)+"s"; t.classList.toggle("low", g.left<=15); }
     if(g.left <= 0) return timeUp();
-    if(g.dirty && !g.busy && Date.now()-g.lastSent > 2200 && g.strokes>0) guess();
+    if(g.dirty && !g.busy && Date.now()-g.lastSent > 1500 && g.strokes>0) guess();
   }, 1000);
 }
 
 async function guess(){
   const g = game; g.busy = true; g.dirty = false; g.lastSent = Date.now();
-  const small = document.createElement("canvas"); small.width = 512; small.height = 384;
-  small.getContext("2d").drawImage($("#cv"),0,0,512,384);
-  const image = small.toDataURL("image/jpeg",.7).split(",")[1];
+  const small = document.createElement("canvas"); small.width = 384; small.height = 288;
+  small.getContext("2d").drawImage($("#cv"),0,0,384,288);
+  const image = small.toDataURL("image/jpeg",.6).split(",")[1];
+  const t0 = Date.now();
   try{
     const r = await call({action:"guess", slot:g.slot, image, previous:g.prev});
     if(game !== g) return;
-    const dbg = $("#dbg"); if(dbg) dbg.textContent = "Diagnóstico: " + (r.skipped ? "pedido salteado" : (r.note || "ok")) + " · " + new Date().toLocaleTimeString();
+    const dbg = $("#dbg"); if(dbg) dbg.textContent = "Diagnóstico: " + (r.skipped ? "pedido salteado" : (r.note || "ok")) + " · total " + (Date.now()-t0) + "ms";
     if(r.guesses && r.guesses.length) addBubbles(r.guesses);
     if(r.status === "solved"){ finish(true, r); }
     else if(r.status === "failed"){ finish(false, r); }
   }catch(e){ toast(e.message); }
-  finally{ g.busy = false; }
+  finally{ g.busy = false; if(g.dirty && !g.done && game === g) setTimeout(() => { if(g.dirty && !g.busy && !g.done) guess(); }, 150); }
 }
 
 function addBubbles(list){

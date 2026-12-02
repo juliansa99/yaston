@@ -63,7 +63,26 @@ button.card:hover{border-color:var(--ink)}
 .timer{font-weight:800;font-variant-numeric:tabular-nums;font-size:22px}
 .timer.low{color:var(--bad)}
 .play{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;align-items:start}
-@media(max-width:700px){.play{grid-template-columns:1fr}}
+@media(max-width:700px){
+  .play{display:flex;flex-direction:column}
+  .side{order:-1}
+  .bubbles{flex-direction:row;flex-wrap:wrap;min-height:0;max-height:none;overflow:visible;gap:6px}
+  .bubbles .bubble.old{display:none}
+  .bubble{font-size:24px}
+  .target{font-size:28px}
+}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.pcard img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#fff}
+.pcard .noimg{aspect-ratio:4/3;display:grid;place-items:center;color:var(--muted);font-size:13px;background:var(--bg)}
+.pcard .meta{padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.pcard .w{font-family:var(--hand);font-size:24px;line-height:1;overflow-wrap:anywhere}
+.row.link{cursor:pointer;width:100%;border:0;border-top:1px solid var(--line);background:transparent;color:inherit;font:inherit;text-align:left}
+.row.link:first-child{border-top:0}
+.row.link.me{background:color-mix(in srgb,var(--hl) 28%,var(--card))}
+.row.link:hover{background:color-mix(in srgb,var(--hl) 14%,var(--card))}
+.phead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.phead h2{margin:0;font-size:22px;overflow-wrap:anywhere}
 .paper{position:relative;border:2px solid var(--ink);border-radius:12px;background:#fff;overflow:hidden;touch-action:none}
 canvas{display:block;width:100%;aspect-ratio:4/3;cursor:crosshair;touch-action:none}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -173,7 +192,7 @@ async function enterWithName(){
 async function logout(){
   if(session) await sb.auth.signOut();
   localUser = null; try{ localStorage.removeItem("yd:user"); }catch(e){}
-  session = null; afterAuth();
+  session = null; view = null; afterAuth();
 }
 
 function login(){
@@ -186,8 +205,9 @@ function renderUser(){
   const m = session ? (session.user.user_metadata || {}) : {};
   const name = session ? (m.full_name || m.name || session.user.email) : localUser.name;
   el.innerHTML = (m.avatar_url||m.picture ? `<img alt="" src="${esc(m.avatar_url||m.picture)}" referrerpolicy="no-referrer">` : "") +
-    `<b>${esc(name)}</b><button class="btn ghost" id="out">Salir</button>`;
+    `<b>${esc(name)}</b><button class="btn ghost" id="mine">Mis dibujos</button><button class="btn ghost" id="out">Salir</button>`;
   $("#out").onclick = logout;
+  $("#mine").onclick = () => openProfile(myId());
 }
 
 function renderMain(){
@@ -207,6 +227,7 @@ function renderMain(){
     $("#nameForm").onsubmit = (e) => { e.preventDefault(); enterWithName(); };
     return;
   }
+  if(view){ renderProfile(); return; }
   if(game){ renderGame(); return; }
   if(!today){ main.innerHTML = `<p class="status">Cargando los dibujos de hoy…</p>`; return; }
   const total = today.items.reduce((a,i)=>a+i.earned,0);
@@ -255,6 +276,7 @@ function renderGame(){
         <div class="target">Dibujá: ${esc(g.it.word)}</div></div>
       <div class="timer" id="timer">${g.left}s</div>
     </div>
+    <div id="res"></div>
     <div class="play">
       <div style="min-width:0">
         <div class="paper"><canvas id="cv" width="800" height="600" aria-label="Lienzo de dibujo"></canvas></div>
@@ -266,12 +288,12 @@ function renderGame(){
           <button class="btn ghost" id="giveup" style="margin-left:auto">Rendirme</button>
         </div>
       </div>
-      <div><div class="status" style="margin-bottom:6px">La IA dice…</div>
+      <div class="side"><div class="status" style="margin-bottom:6px">La IA dice…</div>
         <div class="bubbles" id="bubbles" aria-live="polite"><span class="hint">Empezá a dibujar y van a aparecer las palabras.</span></div>
         <div class="status" id="dbg" style="font-size:11px;margin-top:8px;overflow-wrap:anywhere"></div></div>
-    </div>
-    <div id="res"></div></section>`;
+    </div></section>`;
   setupCanvas();
+  $("#cv").scrollIntoView({block:"nearest"});
   tick();
 }
 
@@ -356,7 +378,61 @@ function finish(ok, r){
     : `<div class="result bad">Se acabó. Era “${esc(g.it.word)}”.</div>`;
   $("#res").insertAdjacentHTML("beforeend", `<div style="text-align:center;margin-top:12px"><button class="btn primary" id="back">Volver</button></div>`);
   $("#back").onclick = async () => { game = null; today = null; renderMain(); await loadToday(); loadBoard(); };
+  $("#res").scrollIntoView({block:"nearest", behavior:"smooth"});
+  saveDrawing(g);
 }
+
+async function saveDrawing(g){
+  try{
+    const c = document.createElement("canvas"); c.width = 400; c.height = 300;
+    c.getContext("2d").drawImage($("#cv"),0,0,400,300);
+    await call({ action:"save", slot:g.slot, image:c.toDataURL("image/jpeg",.65).split(",")[1] });
+  }catch(e){ /* no es crítico */ }
+}
+
+/* ---------- perfiles ---------- */
+let view = null;
+const DAYS = ["dom","lun","mar","mié","jue","vie","sáb"];
+function dayLabel(d){ const t = new Date(d+"T12:00:00"); return DAYS[t.getDay()] + " " + t.getDate() + "/" + (t.getMonth()+1); }
+
+async function openProfile(id){
+  if(!loggedIn()){ toast("Entrá para ver los dibujos"); return; }
+  view = { id, items:[], offset:0, loading:true };
+  renderProfile();
+  window.scrollTo({top:0});
+  await loadProfile();
+}
+async function loadProfile(){
+  const v = view; if(!v) return;
+  v.loading = true;
+  try{
+    const r = await call({ action:"profile", target:v.id, offset:v.offset });
+    if(view !== v) return;
+    v.name = r.name; v.avatar = r.avatar; v.mine = r.mine; v.total = r.total;
+    v.items = v.items.concat(r.items); v.hasMore = r.hasMore; v.offset += 8; v.hidden = (v.hidden||0) + r.hidden;
+  }catch(e){ toast(e.message); v.error = true; }
+  v.loading = false;
+  renderProfile();
+}
+function renderProfile(){
+  const v = view, main = $("#main");
+  if(!v) return;
+  const head = `<div class="phead"><button class="btn ghost" id="pback">← Volver</button></div>`;
+  if(!v.name && v.loading){ main.innerHTML = head + `<p class="status">Cargando…</p>`; $("#pback").onclick = closeProfile; return; }
+  const cards = v.items.map(it => `<div class="pcard">
+      ${it.drawing ? `<img alt="Dibujo de ${esc(it.word)}" src="data:image/jpeg;base64,${esc(it.drawing)}">` : `<div class="noimg">Sin dibujo guardado</div>`}
+      <div class="meta"><span class="tag ${it.difficulty}">${LABEL[it.difficulty]} · ${dayLabel(it.day)}</span>
+      <span class="w">${esc(it.word)}</span>
+      <span class="status ${it.status==="solved"?"ok":"bad"}">${it.status==="solved" ? "La IA adivinó · +"+it.points : "No adivinó"}</span></div></div>`).join("");
+  main.innerHTML = head + `<section><div class="phead" style="margin-bottom:12px">
+      <h2>${v.mine ? "Mis dibujos" : "Dibujos de " + esc(v.name||"")}</h2><span class="pts">${v.total||0} puntos en total</span></div>
+    ${cards ? `<div class="pgrid">${cards}</div>` : `<p class="status">${v.loading ? "Cargando…" : "Todavía no hay dibujos para mostrar."}</p>`}
+    ${v.hidden ? `<p class="status" style="margin-top:10px">Los dibujos de hoy de otros jugadores se ven cuando vos también jugás ese dibujo.</p>` : ""}
+    ${v.hasMore ? `<div style="text-align:center;margin-top:14px"><button class="btn" id="pmore" ${v.loading?"disabled":""}>Ver más</button></div>` : ""}</section>`;
+  $("#pback").onclick = closeProfile;
+  const more = $("#pmore"); if(more) more.onclick = loadProfile;
+}
+function closeProfile(){ view = null; renderMain(); }
 
 /* ---------- tablas ---------- */
 async function loadBoard(){
@@ -366,10 +442,11 @@ async function loadBoard(){
   if(error){ b.innerHTML = `<div class="empty">No se pudo cargar la tabla.</div>`; return; }
   if(!data.length){ b.innerHTML = `<div class="empty">Todavía nadie sumó puntos. Podés ser el primero.</div>`; return; }
   const me = myId();
-  b.innerHTML = data.map(r => `<div class="row ${r.user_id===me?"me":""}">
+  b.innerHTML = data.map(r => `<button class="row link ${r.user_id===me?"me":""}" data-id="${esc(r.user_id)}" aria-label="Ver dibujos de ${esc(r.display_name)}">
     <div class="pos">${r.pos}</div>
     <div class="who">${r.avatar_url?`<img alt="" src="${esc(r.avatar_url)}" referrerpolicy="no-referrer">`:"<i></i>"}<span>${esc(r.display_name)}</span></div>
-    <div class="score">${r.points} pts<small>${r.solved} adivinados</small></div></div>`).join("");
+    <div class="score">${r.points} pts<small>${r.solved} adivinados</small></div></button>`).join("");
+  b.querySelectorAll(".row.link").forEach(x => x.onclick = () => openProfile(x.dataset.id));
 }
 $("#tabs").onclick = (e) => {
   const t = e.target.closest(".tab"); if(!t) return;

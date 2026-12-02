@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Yagui Dibuja</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+/* Layout: columna central tipo cuaderno; tarjetas de consignas arriba, lienzo + globos de la IA al jugar, tablas abajo. */
+:root{
+  --bg:#f6f3ec; --card:#ffffff; --ink:#1d2433; --muted:#6b7280; --line:#e3ded2;
+  --accent:#e8553d; --accent-ink:#ffffff; --hl:#ffd84d; --ok:#2e9d5b; --bad:#c2410c;
+  --easy:#2e9d5b; --mid:#d98a0b; --hard:#d6336c;
+  --font:'Bricolage Grotesque',system-ui,sans-serif; --hand:'Caveat','Comic Sans MS',cursive;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14171f; --card:#1e232f; --ink:#f1ede4; --muted:#9aa3b5; --line:#303748;
+  --accent:#ff7358; --accent-ink:#1a0d09; --hl:#ffd84d; --ok:#4cc27f; --bad:#ff9a5c;
+  --easy:#4cc27f; --mid:#f0b43a; --hard:#ff6b9a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14171f; --card:#1e232f; --ink:#f1ede4; --muted:#9aa3b5; --line:#303748;
+  --accent:#ff7358; --accent-ink:#1a0d09; --hl:#ffd84d; --ok:#4cc27f; --bad:#ff9a5c;
+  --easy:#4cc27f; --mid:#f0b43a; --hard:#ff6b9a; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:20px 48px}
+.wrap{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:clamp(26px,5vw,36px);letter-spacing:-.03em;margin:0}
+.logo span{background:linear-gradient(transparent 58%,var(--hl) 58%);padding:0 .1em}
+.user{display:flex;align-items:center;gap:10px;min-width:0}
+.user img{width:34px;height:34px;border-radius:50%;object-fit:cover}
+.user b{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{border:2px solid var(--ink);background:var(--card);color:var(--ink);padding:9px 16px;border-radius:10px;font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ghost{border-color:var(--line);font-weight:500;padding:6px 12px}
+.btn:disabled{opacity:.5;cursor:default}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 22px;text-align:center}
+.hero h2{margin:0 0 6px;font-size:clamp(22px,4vw,30px);text-wrap:balance}
+.hero p{margin:0 0 18px;color:var(--muted)}
+.sub{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+h2.sec{margin:0;font-size:20px}
+.pts{font-weight:800;font-variant-numeric:tabular-nums}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0;text-align:left;color:var(--ink)}
+button.card{cursor:pointer;border:2px solid var(--line)}
+button.card:hover{border-color:var(--ink)}
+.tag{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.tag.facil{color:var(--easy)}.tag.medio{color:var(--mid)}.tag.dificil{color:var(--hard)}
+.word{font-family:var(--hand);font-size:30px;line-height:1;font-weight:700;overflow-wrap:anywhere}
+.status{font-size:14px;color:var(--muted)}
+.status.ok{color:var(--ok);font-weight:700}.status.bad{color:var(--bad)}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.stage-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.target{font-family:var(--hand);font-size:34px;font-weight:700;line-height:1}
+.timer{font-weight:800;font-variant-numeric:tabular-nums;font-size:22px}
+.timer.low{color:var(--bad)}
+.play{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;align-items:start}
+@media(max-width:700px){.play{grid-template-columns:1fr}}
+.paper{position:relative;border:2px solid var(--ink);border-radius:12px;background:#fff;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;aspect-ratio:4/3;cursor:crosshair;touch-action:none}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sw{width:30px;height:30px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 2px var(--line);padding:0}
+.sw.on{box-shadow:0 0 0 3px var(--ink)}
+.bubbles{display:flex;flex-direction:column;gap:8px;min-height:120px;max-height:340px;overflow:auto;min-width:0}
+.bubble{font-family:var(--hand);font-size:26px;line-height:1.1;background:var(--hl);color:#1d2433;padding:6px 12px;border-radius:14px 14px 14px 3px;align-self:flex-start;max-width:100%;overflow-wrap:anywhere}
+.bubble.old{opacity:.55}
+.bubbles .hint{color:var(--muted);font-size:14px}
+.result{border-radius:12px;padding:14px;text-align:center;font-weight:700}
+.result.ok{background:color-mix(in srgb,var(--ok) 18%,var(--card));color:var(--ok)}
+.result.bad{background:color-mix(in srgb,var(--bad) 16%,var(--card));color:var(--bad)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:2px solid var(--line);background:transparent;color:var(--ink);padding:7px 14px;border-radius:999px;font-weight:600}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.board{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row.me{background:color-mix(in srgb,var(--hl) 28%,var(--card))}
+.pos{font-weight:800;font-variant-numeric:tabular-nums;text-align:center}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.who img,.who i{width:30px;height:30px;border-radius:50%;flex:none;background:var(--line)}
+.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.score small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.empty{padding:22px;color:var(--muted);text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:20;max-width:90vw}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 class="logo"><span>Yagui</span> Dibuja</h1>
+    <div class="user" id="user"></div>
+  </header>
+
+  <main id="main" class="wrap" style="gap:22px"></main>
+
+  <section aria-labelledby="lb">
+    <div class="sub"><h2 class="sec" id="lb">Tablas</h2>
+      <div class="tabs" role="tablist" id="tabs">
+        <button class="tab" role="tab" data-p="day" aria-selected="true">Hoy</button>
+        <button class="tab" role="tab" data-p="week" aria-selected="false">Semana</button>
+        <button class="tab" role="tab" data-p="all" aria-selected="false">General</button>
+      </div>
+    </div>
+    <div class="board" id="board" style="margin-top:12px"></div>
+  </section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const SUPABASE_URL = "https://bcbseavoktidihqnmmwf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_WYlLutDOYB7awRmsnFpPGQ_x-3VUyQn";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LABEL = { facil: "Fácil", medio: "Medio", dificil: "Difícil" };
+
+let session = null, today = null, period = "day", game = null;
+
+function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)}
+
+async function call(body){
+  const { data: { session: s } } = await sb.auth.getSession();
+  if(!s) throw new Error("Iniciá sesión");
+  const r = await fetch(SUPABASE_URL + "/functions/v1/yd-game", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", Authorization:"Bearer "+s.access_token, apikey: SUPABASE_KEY },
+    body: JSON.stringify(body)
+  });
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok && !j.status) throw new Error(j.error || "Error de conexión");
+  return j;
+}
+
+function login(){
+  sb.auth.signInWithOAuth({ provider:"google", options:{ redirectTo: location.origin + location.pathname } });
+}
+
+function renderUser(){
+  const el = $("#user");
+  if(!session){ el.innerHTML = ""; return; }
+  const m = session.user.user_metadata || {};
+  const name = m.full_name || m.name || session.user.email;
+  el.innerHTML = (m.avatar_url||m.picture ? `<img alt="" src="${esc(m.avatar_url||m.picture)}" referrerpolicy="no-referrer">` : "") +
+    `<b>${esc(name)}</b><button class="btn ghost" id="out">Salir</button>`;
+  $("#out").onclick = async () => { await sb.auth.signOut(); };
+}
+
+function renderMain(){
+  const main = $("#main");
+  if(!session){
+    main.innerHTML = `<section class="hero"><h2>5 dibujos por día. La IA tiene que adivinar.</h2>
+      <p>Dibujá lo que te toca mientras la IA tira palabras. Fácil suma 1 punto, medio 2 y difícil 3.</p>
+      <button class="btn primary" id="login">Entrar con Google</button></section>`;
+    $("#login").onclick = login;
+    return;
+  }
+  if(game){ renderGame(); return; }
+  if(!today){ main.innerHTML = `<p class="status">Cargando los dibujos de hoy…</p>`; return; }
+  const total = today.items.reduce((a,i)=>a+i.earned,0);
+  main.innerHTML = `<section><div class="sub"><h2 class="sec">Dibujos de hoy</h2>
+    <span class="pts">${total} / 9 puntos</span></div>
+    <div class="cards" style="margin-top:12px">${today.items.map(cardHTML).join("")}</div></section>`;
+  main.querySelectorAll("button.card").forEach(b => b.onclick = () => startGame(+b.dataset.slot));
+}
+
+function cardHTML(it){
+  let st = "", tag = "button";
+  if(it.status==="solved") st = `<span class="status ok">La IA adivinó · +${it.earned}</span>`, tag="div";
+  else if(it.status==="failed") st = `<span class="status bad">No adivinó</span>`, tag="div";
+  else if(it.status==="playing") st = `<span class="status">En juego, seguí dibujando</span>`;
+  else st = `<span class="status">Jugar · vale ${it.points}</span>`;
+  return `<${tag} class="card" ${tag==="button"?`data-slot="${it.slot}"`:""}>
+    <span class="tag ${it.difficulty}">${LABEL[it.difficulty]}</span>
+    <span class="word">${esc(it.word)}</span>${st}</${tag}>`;
+}
+
+async function loadToday(){
+  try{ today = await call({action:"today"}); }catch(e){ toast(e.message); }
+  renderMain();
+}
+
+/* ---------- juego ---------- */
+const COLORS = ["#1d2433","#e8553d","#2e7de0","#2e9d5b","#8a4fd6","#d98a0b"];
+
+async function startGame(slot){
+  const it = today.items[slot];
+  let r;
+  try{ r = await call({action:"start", slot}); }catch(e){ toast(e.message); return; }
+  game = { slot, it, left: r.secondsLeft, done:false, color:COLORS[0], size:5, erase:false,
+           prev:[], busy:false, dirty:false, strokes:0, lastSent:0, guesses:[] };
+  renderGame();
+}
+
+function renderGame(){
+  const g = game, main = $("#main");
+  main.innerHTML = `<section class="stage">
+    <div class="stage-top">
+      <div><span class="tag ${g.it.difficulty}">${LABEL[g.it.difficulty]} · ${g.it.points} pto${g.it.points>1?"s":""}</span>
+        <div class="target">Dibujá: ${esc(g.it.word)}</div></div>
+      <div class="timer" id="timer">${g.left}s</div>
+    </div>
+    <div class="play">
+      <div style="min-width:0">
+        <div class="paper"><canvas id="cv" width="800" height="600" aria-label="Lienzo de dibujo"></canvas></div>
+        <div class="tools" style="margin-top:10px">
+          ${COLORS.map((c,i)=>`<button class="sw ${i===0?"on":""}" data-c="${c}" style="background:${c}" aria-label="Color ${i+1}"></button>`).join("")}
+          <button class="btn ghost" id="eraser">Goma</button>
+          <button class="btn ghost" id="size">Grosor</button>
+          <button class="btn ghost" id="clear">Borrar todo</button>
+          <button class="btn ghost" id="giveup" style="margin-left:auto">Rendirme</button>
+        </div>
+      </div>
+      <div><div class="status" style="margin-bottom:6px">La IA dice…</div>
+        <div class="bubbles" id="bubbles" aria-live="polite"><span class="hint">Empezá a dibujar y van a aparecer las palabras.</span></div></div>
+    </div>
+    <div id="res"></div></section>`;
+  setupCanvas();
+  tick();
+}
+
+function setupCanvas(){
+  const g = game, cv = $("#cv"), ctx = cv.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.lineCap = ctx.lineJoin = "round";
+  let drawing = false, last = null;
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]; };
+  cv.onpointerdown = (e) => { if(g.done) return; drawing = true; cv.setPointerCapture(e.pointerId); last = pos(e); g.strokes++; dot(last); e.preventDefault(); };
+  cv.onpointermove = (e) => { if(!drawing) return; const p = pos(e);
+    ctx.strokeStyle = g.erase ? "#fff" : g.color; ctx.lineWidth = g.size * (g.erase?3:1) * cv.width/800*2;
+    ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; g.dirty = true; };
+  cv.onpointerup = cv.onpointercancel = () => { drawing = false; };
+  function dot(p){ ctx.fillStyle = g.erase ? "#fff" : g.color; ctx.beginPath(); ctx.arc(p[0],p[1],g.size*(g.erase?3:1),0,7); ctx.fill(); g.dirty = true; }
+  document.querySelectorAll(".sw").forEach(b => b.onclick = () => {
+    g.color = b.dataset.c; g.erase = false; document.querySelectorAll(".sw").forEach(x=>x.classList.toggle("on",x===b)); $("#eraser").style.opacity=1; });
+  $("#eraser").onclick = () => { g.erase = !g.erase; $("#eraser").style.opacity = g.erase ? .6 : 1; };
+  $("#size").onclick = () => { g.size = g.size >= 14 ? 3 : g.size + 4; };
+  $("#clear").onclick = () => { ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height); g.dirty = true; };
+  $("#giveup").onclick = giveUp;
+}
+
+function tick(){
+  const g = game; if(!g) return;
+  clearInterval(g.timer);
+  g.timer = setInterval(() => {
+    if(g.done) return clearInterval(g.timer);
+    g.left--; const t = $("#timer"); if(t){ t.textContent = Math.max(0,g.left)+"s"; t.classList.toggle("low", g.left<=15); }
+    if(g.left <= 0) return timeUp();
+    if(g.dirty && !g.busy && Date.now()-g.lastSent > 2200 && g.strokes>0) guess();
+  }, 1000);
+}
+
+async function guess(){
+  const g = game; g.busy = true; g.dirty = false; g.lastSent = Date.now();
+  const small = document.createElement("canvas"); small.width = 512; small.height = 384;
+  small.getContext("2d").drawImage($("#cv"),0,0,512,384);
+  const image = small.toDataURL("image/jpeg",.7).split(",")[1];
+  try{
+    const r = await call({action:"guess", slot:g.slot, image, previous:g.prev});
+    if(game !== g) return;
+    if(r.guesses && r.guesses.length) addBubbles(r.guesses);
+    if(r.status === "solved"){ finish(true, r); }
+    else if(r.status === "failed"){ finish(false, r); }
+  }catch(e){ toast(e.message); }
+  finally{ g.busy = false; }
+}
+
+function addBubbles(list){
+  const b = $("#bubbles"); if(!b) return;
+  b.querySelector(".hint")?.remove();
+  b.querySelectorAll(".bubble").forEach(x=>x.classList.add("old"));
+  list.forEach(w => { game.prev.push(w); const d=document.createElement("div"); d.className="bubble"; d.textContent = w+"?"; b.appendChild(d); });
+  b.scrollTop = b.scrollHeight;
+}
+
+async function giveUp(){
+  if(!game || game.done) return;
+  try{ const r = await call({action:"giveup", slot:game.slot}); finish(false, r); }catch(e){ toast(e.message); }
+}
+async function timeUp(){
+  if(game.done) return;
+  try{ const r = await call({action:"giveup", slot:game.slot}); finish(false, r); }catch(e){ finish(false,{}); }
+}
+
+function finish(ok, r){
+  const g = game; if(!g || g.done) return;
+  g.done = true; clearInterval(g.timer);
+  $("#res").innerHTML = ok
+    ? `<div class="result ok">¡La IA adivinó “${esc(r.hit||g.it.word)}”! +${r.points} punto${r.points>1?"s":""}</div>`
+    : `<div class="result bad">Se acabó. Era “${esc(g.it.word)}”.</div>`;
+  $("#res").insertAdjacentHTML("beforeend", `<div style="text-align:center;margin-top:12px"><button class="btn primary" id="back">Volver</button></div>`);
+  $("#back").onclick = async () => { game = null; today = null; renderMain(); await loadToday(); loadBoard(); };
+}
+
+/* ---------- tablas ---------- */
+async function loadBoard(){
+  const b = $("#board");
+  b.innerHTML = `<div class="empty">Cargando…</div>`;
+  const { data, error } = await sb.rpc("yd_leaderboard", { p_period: period });
+  if(error){ b.innerHTML = `<div class="empty">No se pudo cargar la tabla.</div>`; return; }
+  if(!data.length){ b.innerHTML = `<div class="empty">Todavía nadie sumó puntos. Podés ser el primero.</div>`; return; }
+  const me = session?.user.id;
+  b.innerHTML = data.map(r => `<div class="row ${r.user_id===me?"me":""}">
+    <div class="pos">${r.pos}</div>
+    <div class="who">${r.avatar_url?`<img alt="" src="${esc(r.avatar_url)}" referrerpolicy="no-referrer">`:"<i></i>"}<span>${esc(r.display_name)}</span></div>
+    <div class="score">${r.points} pts<small>${r.solved} adivinados</small></div></div>`).join("");
+}
+$("#tabs").onclick = (e) => {
+  const t = e.target.closest(".tab"); if(!t) return;
+  period = t.dataset.p;
+  document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", x===t));
+  loadBoard();
+};
+
+/* ---------- arranque ---------- */
+sb.auth.onAuthStateChange((_ev, s) => {
+  const had = !!session; session = s;
+  renderUser();
+  if(!s){ game = null; today = null; renderMain(); loadBoard(); }
+  else if(!had){ renderMain(); loadToday(); loadBoard(); }
+});
+renderMain(); loadBoard();
+</script>
+</body>
+</html>

@@ -123,20 +123,26 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LABEL = { facil: "Fácil", medio: "Medio", dificil: "Difícil" };
 
-let session = null, today = null, period = "day", game = null;
+let session = null, today = null, period = "day", game = null, loadingToday = false;
+const ANON_JWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjYnNlYXZva3RpZGlocW5tbXdmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI2NzI0NzIsImV4cCI6MjEwODI0ODQ3Mn0.HvA4wC1ifyE_1WOhlg2jiR291EPYn_lb1f3l3NhSXT4";
+let localUser = null;
+try{ localUser = JSON.parse(localStorage.getItem("yd:user") || "null"); }catch(e){}
+const loggedIn = () => !!(session || localUser);
+const myId = () => session ? session.user.id : (localUser && localUser.id);
 
 function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3500)}
 
 async function call(body){
   const { data: { session: s } } = await sb.auth.getSession();
-  if(!s) throw new Error("Iniciá sesión");
+  if(!s && !localUser) throw new Error("Iniciá sesión");
   const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 10000);
   let r;
   try{
   r = await fetch(SUPABASE_URL + "/functions/v1/yd-game", {
     signal: ctl.signal,
     method:"POST",
-    headers:{ "Content-Type":"application/json", Authorization:"Bearer "+s.access_token, apikey: SUPABASE_KEY },
+    headers: Object.assign({ "Content-Type":"application/json", apikey: SUPABASE_KEY },
+      s ? { Authorization:"Bearer "+s.access_token } : { Authorization:"Bearer "+ANON_JWT, "x-yd-user": localUser.id+"."+localUser.token }),
     body: JSON.stringify(body)
   });
   const j = await r.json().catch(()=>({}));
@@ -146,27 +152,59 @@ async function call(body){
   finally{ clearTimeout(to); }
 }
 
+async function enterWithName(){
+  const input = $("#uname"), btn = $("#enter");
+  const name = (input.value || "").trim();
+  if(name.length < 2){ toast("Escribí un nombre de al menos 2 letras"); return; }
+  btn.disabled = true;
+  try{
+    const r = await fetch(SUPABASE_URL + "/functions/v1/yd-game", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", apikey: SUPABASE_KEY, Authorization:"Bearer "+ANON_JWT },
+      body: JSON.stringify({ action:"register", username:name })
+    });
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error || "No se pudo entrar");
+    localUser = { id:j.id, name:j.name, token:j.token };
+    try{ localStorage.setItem("yd:user", JSON.stringify(localUser)); }catch(e){}
+    afterAuth();
+  }catch(e){ toast(e.message); btn.disabled = false; }
+}
+async function logout(){
+  if(session) await sb.auth.signOut();
+  localUser = null; try{ localStorage.removeItem("yd:user"); }catch(e){}
+  session = null; afterAuth();
+}
+
 function login(){
   sb.auth.signInWithOAuth({ provider:"google", options:{ redirectTo: location.origin + location.pathname } });
 }
 
 function renderUser(){
   const el = $("#user");
-  if(!session){ el.innerHTML = ""; return; }
-  const m = session.user.user_metadata || {};
-  const name = m.full_name || m.name || session.user.email;
+  if(!loggedIn()){ el.innerHTML = ""; return; }
+  const m = session ? (session.user.user_metadata || {}) : {};
+  const name = session ? (m.full_name || m.name || session.user.email) : localUser.name;
   el.innerHTML = (m.avatar_url||m.picture ? `<img alt="" src="${esc(m.avatar_url||m.picture)}" referrerpolicy="no-referrer">` : "") +
     `<b>${esc(name)}</b><button class="btn ghost" id="out">Salir</button>`;
-  $("#out").onclick = async () => { await sb.auth.signOut(); };
+  $("#out").onclick = logout;
 }
 
 function renderMain(){
   const main = $("#main");
-  if(!session){
+  if(!loggedIn()){
     main.innerHTML = `<section class="hero"><h2>5 dibujos por día. La IA tiene que adivinar.</h2>
       <p>Dibujá lo que te toca mientras la IA tira palabras. Fácil suma 1 punto, medio 2 y difícil 3.</p>
-      <button class="btn primary" id="login">Entrar con Google</button></section>`;
+      <form id="nameForm" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px">
+        <label for="uname" style="position:absolute;left:-9999px">Nombre de usuario</label>
+        <input id="uname" maxlength="20" autocomplete="off" placeholder="Tu nombre de usuario"
+          style="font:inherit;padding:9px 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);min-width:0;flex:1 1 180px;max-width:260px">
+        <button class="btn primary" id="enter" type="submit">Entrar</button>
+      </form>
+      <p style="margin:0 0 10px">o</p>
+      <button class="btn" id="login">Entrar con Google</button></section>`;
     $("#login").onclick = login;
+    $("#nameForm").onsubmit = (e) => { e.preventDefault(); enterWithName(); };
     return;
   }
   if(game){ renderGame(); return; }
@@ -190,7 +228,9 @@ function cardHTML(it){
 }
 
 async function loadToday(){
+  if(loadingToday) return; loadingToday = true;
   try{ today = await call({action:"today"}); }catch(e){ toast(e.message); }
+  loadingToday = false;
   renderMain();
 }
 
@@ -325,7 +365,7 @@ async function loadBoard(){
   const { data, error } = await sb.rpc("yd_leaderboard", { p_period: period });
   if(error){ b.innerHTML = `<div class="empty">No se pudo cargar la tabla.</div>`; return; }
   if(!data.length){ b.innerHTML = `<div class="empty">Todavía nadie sumó puntos. Podés ser el primero.</div>`; return; }
-  const me = session?.user.id;
+  const me = myId();
   b.innerHTML = data.map(r => `<div class="row ${r.user_id===me?"me":""}">
     <div class="pos">${r.pos}</div>
     <div class="who">${r.avatar_url?`<img alt="" src="${esc(r.avatar_url)}" referrerpolicy="no-referrer">`:"<i></i>"}<span>${esc(r.display_name)}</span></div>
@@ -339,13 +379,14 @@ $("#tabs").onclick = (e) => {
 };
 
 /* ---------- arranque ---------- */
-sb.auth.onAuthStateChange((_ev, s) => {
-  const had = !!session; session = s;
+function afterAuth(){
   renderUser();
-  if(!s){ game = null; today = null; renderMain(); loadBoard(); }
-  else if(!had){ renderMain(); loadToday(); loadBoard(); }
-});
-renderMain(); loadBoard();
+  if(!loggedIn()){ game = null; today = null; renderMain(); loadBoard(); }
+  else if(!today && !game){ renderMain(); loadToday(); loadBoard(); }
+}
+sb.auth.onAuthStateChange((_ev, s) => { session = s; afterAuth(); });
+renderUser(); renderMain(); loadBoard();
+if(localUser) loadToday();
 </script>
 </body>
 </html>

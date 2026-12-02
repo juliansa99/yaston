@@ -130,7 +130,11 @@ function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTi
 async function call(body){
   const { data: { session: s } } = await sb.auth.getSession();
   if(!s) throw new Error("Iniciá sesión");
-  const r = await fetch(SUPABASE_URL + "/functions/v1/yd-game", {
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 14000);
+  let r;
+  try{
+  r = await fetch(SUPABASE_URL + "/functions/v1/yd-game", {
+    signal: ctl.signal,
     method:"POST",
     headers:{ "Content-Type":"application/json", Authorization:"Bearer "+s.access_token, apikey: SUPABASE_KEY },
     body: JSON.stringify(body)
@@ -138,6 +142,8 @@ async function call(body){
   const j = await r.json().catch(()=>({}));
   if(!r.ok && !j.status) throw new Error(j.error || "Error de conexión");
   return j;
+  }catch(e){ if(e.name === "AbortError") throw new Error("La IA tardó demasiado, reintento…"); throw e; }
+  finally{ clearTimeout(to); }
 }
 
 function login(){
@@ -239,7 +245,7 @@ function setupCanvas(){
   cv.onpointermove = (e) => { if(!drawing) return; const p = pos(e);
     ctx.strokeStyle = g.erase ? "#fff" : g.color; ctx.lineWidth = g.size * (g.erase?3:1) * cv.width/800*2;
     ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; g.dirty = true;
-    if(!g.busy && Date.now()-g.lastSent > 900) guess(); };
+    if(!g.busy && Date.now()-g.lastSent > 1600) guess(); };
   cv.onpointerup = cv.onpointercancel = () => { drawing = false; if(g.dirty && !g.busy) setTimeout(() => { if(g.dirty && !g.busy && !g.done) guess(); }, 250); };
   function dot(p){ ctx.fillStyle = g.erase ? "#fff" : g.color; ctx.beginPath(); ctx.arc(p[0],p[1],g.size*(g.erase?3:1),0,7); ctx.fill(); g.dirty = true; }
   document.querySelectorAll(".sw").forEach(b => b.onclick = () => {
@@ -274,8 +280,15 @@ async function guess(){
     if(r.guesses && r.guesses.length) addBubbles(r.guesses);
     if(r.status === "solved"){ finish(true, r); }
     else if(r.status === "failed"){ finish(false, r); }
-  }catch(e){ const dbg = $("#dbg"); if(dbg) dbg.textContent = "Diagnóstico: " + e.message; g.dirty = true; }
-  finally{ g.busy = false; if(g.dirty && !g.done && game === g) setTimeout(() => { if(g.dirty && !g.busy && !g.done) guess(); }, 700); }
+    g.failed = false;
+  }catch(e){ g.failed = true; const dbg = $("#dbg"); if(dbg) dbg.textContent = "Diagnóstico: " + e.message; g.dirty = true; }
+  finally{
+    g.busy = false;
+    if(g.dirty && !g.done && game === g){
+      const wait = Math.max(g.failed ? 2500 : 200, 1600 - (Date.now() - g.lastSent));
+      setTimeout(() => { if(g.dirty && !g.busy && !g.done) guess(); }, wait);
+    }
+  }
 }
 
 function addBubbles(list){

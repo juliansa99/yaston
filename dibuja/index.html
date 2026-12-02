@@ -34,7 +34,7 @@ button{font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--hl);outline-offset:2px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .logo{font-weight:800;font-size:clamp(26px,5vw,36px);letter-spacing:-.03em;margin:0}
-.logo span{background:linear-gradient(transparent 58%,var(--hl) 58%);padding:0 .1em}
+.logo span{color:var(--accent)}
 .user{display:flex;align-items:center;gap:10px;min-width:0}
 .user img{width:34px;height:34px;border-radius:50%;object-fit:cover}
 .user b{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -177,10 +177,10 @@ function cardHTML(it){
   if(it.status==="solved") st = `<span class="status ok">La IA adivinó · +${it.earned}</span>`, tag="div";
   else if(it.status==="failed") st = `<span class="status bad">No adivinó</span>`, tag="div";
   else if(it.status==="playing") st = `<span class="status">En juego, seguí dibujando</span>`;
-  else st = `<span class="status">Jugar · vale ${it.points}</span>`;
+  else st = `<span class="status">Palabra secreta · vale ${it.points}</span>`;
   return `<${tag} class="card" ${tag==="button"?`data-slot="${it.slot}"`:""}>
     <span class="tag ${it.difficulty}">${LABEL[it.difficulty]}</span>
-    <span class="word">${esc(it.word)}</span>${st}</${tag}>`;
+    <span class="word">${it.word ? esc(it.word) : `Dibujo ${it.slot+1}`}</span>${st}</${tag}>`;
 }
 
 async function loadToday(){
@@ -192,9 +192,10 @@ async function loadToday(){
 const COLORS = ["#1d2433","#e8553d","#2e7de0","#2e9d5b","#8a4fd6","#d98a0b"];
 
 async function startGame(slot){
-  const it = today.items[slot];
+  const it = { ...today.items[slot] };
   let r;
   try{ r = await call({action:"start", slot}); }catch(e){ toast(e.message); return; }
+  it.word = r.word;
   game = { slot, it, left: r.secondsLeft, done:false, color:COLORS[0], size:5, erase:false,
            prev:[], busy:false, dirty:false, strokes:0, lastSent:0, guesses:[] };
   renderGame();

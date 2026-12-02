@@ -57,7 +57,7 @@ button.card:hover{border-color:var(--ink)}
 .word{font-family:var(--hand);font-size:30px;line-height:1;font-weight:700;overflow-wrap:anywhere}
 .status{font-size:14px;color:var(--muted)}
 .status.ok{color:var(--ok);font-weight:700}.status.bad{color:var(--bad)}
-.stage{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.stage{overflow-anchor:none;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
 .stage-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .target{font-family:var(--hand);font-size:34px;font-weight:700;line-height:1}
 .timer{font-weight:800;font-variant-numeric:tabular-nums;font-size:22px}
@@ -66,7 +66,7 @@ button.card:hover{border-color:var(--ink)}
 @media(max-width:700px){
   .play{display:flex;flex-direction:column}
   .side{order:-1}
-  .bubbles{flex-direction:row;flex-wrap:wrap;min-height:0;max-height:none;overflow:visible;gap:6px}
+  .bubbles{flex-direction:row;flex-wrap:wrap;align-content:flex-start;height:88px;min-height:88px;max-height:88px;overflow:hidden;gap:6px}
   .bubbles .bubble.old{display:none}
   .bubble{font-size:24px}
   .target{font-size:28px}
@@ -289,8 +289,7 @@ function renderGame(){
         </div>
       </div>
       <div class="side"><div class="status" style="margin-bottom:6px">La IA dice…</div>
-        <div class="bubbles" id="bubbles" aria-live="polite"><span class="hint">Empezá a dibujar y van a aparecer las palabras.</span></div>
-        <div class="status" id="dbg" style="font-size:11px;margin-top:8px;overflow-wrap:anywhere"></div></div>
+        <div class="bubbles" id="bubbles" aria-live="polite"><span class="hint">Empezá a dibujar y van a aparecer las palabras.</span></div></div>
     </div></section>`;
   setupCanvas();
   $("#cv").scrollIntoView({block:"nearest"});
@@ -338,12 +337,11 @@ async function guess(){
   try{
     const r = await call({action:"guess", slot:g.slot, image, previous:g.prev});
     if(game !== g) return;
-    const dbg = $("#dbg"); if(dbg) dbg.textContent = "Diagnóstico: " + (r.skipped ? "pedido salteado" : (r.note || "ok")) + " · total " + (Date.now()-t0) + "ms";
     if(r.guesses && r.guesses.length) addBubbles(r.guesses);
     if(r.status === "solved"){ finish(true, r); }
     else if(r.status === "failed"){ finish(false, r); }
     g.failed = false;
-  }catch(e){ g.failed = true; const dbg = $("#dbg"); if(dbg) dbg.textContent = "Diagnóstico: " + e.message; g.dirty = true; }
+  }catch(e){ if(!g.failed) toast(e.message); g.failed = true; g.dirty = true; }
   finally{
     g.busy = false;
     if(g.dirty && !g.done && game === g){

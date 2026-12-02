@@ -268,6 +268,7 @@ async function guess(){
     const r = await call({action:"guess", slot:g.slot, image, previous:g.prev});
     if(game !== g) return;
     if(r.guesses && r.guesses.length) addBubbles(r.guesses);
+    else if(!r.skipped && r.status==="playing") toast("La IA no pudo leer el dibujo" + (r.note ? " ("+r.note+")" : ""));
     if(r.status === "solved"){ finish(true, r); }
     else if(r.status === "failed"){ finish(false, r); }
   }catch(e){ toast(e.message); }

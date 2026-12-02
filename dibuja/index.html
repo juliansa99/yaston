@@ -130,7 +130,7 @@ function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTi
 async function call(body){
   const { data: { session: s } } = await sb.auth.getSession();
   if(!s) throw new Error("Iniciá sesión");
-  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 14000);
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 10000);
   let r;
   try{
   r = await fetch(SUPABASE_URL + "/functions/v1/yd-game", {
@@ -245,7 +245,7 @@ function setupCanvas(){
   cv.onpointermove = (e) => { if(!drawing) return; const p = pos(e);
     ctx.strokeStyle = g.erase ? "#fff" : g.color; ctx.lineWidth = g.size * (g.erase?3:1) * cv.width/800*2;
     ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; g.dirty = true;
-    if(!g.busy && Date.now()-g.lastSent > 1600) guess(); };
+    if(!g.busy && Date.now()-g.lastSent > 2600) guess(); };
   cv.onpointerup = cv.onpointercancel = () => { drawing = false; if(g.dirty && !g.busy) setTimeout(() => { if(g.dirty && !g.busy && !g.done) guess(); }, 250); };
   function dot(p){ ctx.fillStyle = g.erase ? "#fff" : g.color; ctx.beginPath(); ctx.arc(p[0],p[1],g.size*(g.erase?3:1),0,7); ctx.fill(); g.dirty = true; }
   document.querySelectorAll(".sw").forEach(b => b.onclick = () => {
@@ -269,9 +269,9 @@ function tick(){
 
 async function guess(){
   const g = game; g.busy = true; g.dirty = false; g.lastSent = Date.now();
-  const small = document.createElement("canvas"); small.width = 384; small.height = 288;
-  small.getContext("2d").drawImage($("#cv"),0,0,384,288);
-  const image = small.toDataURL("image/jpeg",.6).split(",")[1];
+  const small = document.createElement("canvas"); small.width = 320; small.height = 240;
+  small.getContext("2d").drawImage($("#cv"),0,0,320,240);
+  const image = small.toDataURL("image/jpeg",.5).split(",")[1];
   const t0 = Date.now();
   try{
     const r = await call({action:"guess", slot:g.slot, image, previous:g.prev});
